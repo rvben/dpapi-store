@@ -1,0 +1,3 @@
+# LF everywhere, Windows checkouts included: inside.sh runs in a Linux distro
+# and the bridge's C# is cut out of bridge.ps1 line by line.
+* text=auto eol=lf

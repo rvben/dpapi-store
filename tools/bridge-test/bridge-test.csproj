@@ -1,0 +1,22 @@
+<!--
+  Runs checks on the platform-independent parts of src/bridge.ps1's C#
+  (the response writer and the name rules) on any host with the .NET SDK.
+  `make bridge-test` extracts the source next to a copy of these files.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <OutputType>Exe</OutputType>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- The Windows-only calls (registry, DPAPI) are never reached here;
+         bridge-check holds the source to PowerShell 5.1's rules. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Bridge.cs" />
+    <Compile Include="Program.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,67 @@
+[package]
+name = "dpapi-store"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "Credential files encrypted with Windows DPAPI, from native Windows and from WSL"
+license = "MIT"
+repository = "https://github.com/rvben/dpapi-store"
+keywords = ["credentials", "dpapi", "wsl", "windows", "secrets"]
+categories = ["authentication", "os::windows-apis"]
+
+[features]
+# Fault injection, the fake bridge and the plaintext canary scanner for tests.
+test-support = []
+
+[dependencies]
+sha2 = "0.10.9"
+getrandom = "0.3.4"
+# 1.9.2's `Zeroizing` Debug output redacts the value (1.8 prints it), and
+# `Lookup` and `Refresh` rely on that.
+zeroize = "1.9.2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.191"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Cryptography",
+    "Win32_System_Threading",
+    "Win32_Storage_FileSystem",
+    "Win32_UI_Shell",
+    "Win32_System_Com",
+] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+zeroize = "1.9.2"
+
+[[bin]]
+name = "dpapi-store-test-helper"
+path = "src/bin/test_helper.rs"
+required-features = ["test-support"]
+test = false
+doc = false
+
+[[test]]
+name = "bridge"
+required-features = ["test-support"]
+
+[[test]]
+name = "lock"
+required-features = ["test-support"]
+
+[[test]]
+name = "refresh_migrate"
+required-features = ["test-support"]
+
+[[test]]
+name = "native"
+required-features = ["test-support"]
+
+[[test]]
+name = "real_wsl"
+required-features = ["test-support"]
