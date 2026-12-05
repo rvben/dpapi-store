@@ -8,3 +8,8 @@ unconventional = "exclude"
 lint = false
 tests = true
 test_command = "make check"
+
+# A library release carries no binary assets, and the release check requires
+# them; the crate on crates.io is the published artifact.
+[verify]
+skip = ["release"]
