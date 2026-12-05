@@ -1453,7 +1453,9 @@ mod tests {
     fn the_bootstrap_runs_a_framed_script_in_powershell() {
         let powershell = std::env::var_os("BOOTSTRAP_TEST_POWERSHELL")
             .expect("BOOTSTRAP_TEST_POWERSHELL names the PowerShell to run");
-        let run = |input: &[u8]| {
+        // A bootstrap that never exits fails the test instead of hanging it.
+        const DEADLINE: Duration = Duration::from_secs(60);
+        let run = |what: &str, input: &[u8]| {
             let mut child = Command::new(&powershell)
                 .args(LAUNCH_ARGS)
                 .arg(encoded_bootstrap())
@@ -1463,20 +1465,40 @@ mod tests {
                 .spawn()
                 .unwrap();
             child.stdin.take().unwrap().write_all(input).unwrap();
-            let out = child.wait_with_output().unwrap();
+            let drain = |mut pipe: Box<dyn Read + Send>| {
+                std::thread::spawn(move || {
+                    let mut text = String::new();
+                    pipe.read_to_string(&mut text).unwrap();
+                    text
+                })
+            };
+            let stdout = drain(Box::new(child.stdout.take().unwrap()));
+            let stderr = drain(Box::new(child.stderr.take().unwrap()));
+            let started = Instant::now();
+            let status = loop {
+                if let Some(status) = child.try_wait().unwrap() {
+                    break status;
+                }
+                if started.elapsed() > DEADLINE {
+                    child.kill().unwrap();
+                    child.wait().unwrap();
+                    panic!("PowerShell did not exit within {DEADLINE:?} on {what}");
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            };
             (
-                out.status.code(),
-                String::from_utf8_lossy(&out.stdout).into_owned(),
-                String::from_utf8_lossy(&out.stderr).into_owned(),
+                status.code(),
+                stdout.join().unwrap(),
+                stderr.join().unwrap(),
             )
         };
         let script = "param($stream) [Console]::Out.Write('ran:' + $stream.CanRead)";
         let mut framed = (script.len() as i32).to_le_bytes().to_vec();
         framed.extend_from_slice(script.as_bytes());
-        let (code, stdout, stderr) = run(&framed);
+        let (code, stdout, stderr) = run("a whole frame", &framed);
         assert_eq!((code, stdout.as_str()), (Some(0), "ran:True"), "{stderr}");
         // Input that ends inside the frame stops the bootstrap with exit 3.
-        let (code, stdout, stderr) = run(&framed[..framed.len() - 1]);
+        let (code, stdout, stderr) = run("a truncated frame", &framed[..framed.len() - 1]);
         assert_eq!((code, stdout.as_str()), (Some(3), ""), "{stderr}");
     }
 
