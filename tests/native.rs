@@ -524,7 +524,7 @@ fn icacls(path: &Path, args: &[&str]) {
         .args(args)
         .output()
         .unwrap();
-    assert!(out.status.success(), "{out:?}");
+    assert!(out.status.success(), "icacls {path:?} {args:?}: {out:?}");
 }
 
 #[test]
@@ -537,14 +537,16 @@ fn a_credentials_folder_that_cannot_be_inspected_is_not_missing() {
     let credentials = t.entry_file(&binding).parent().unwrap().to_owned();
     let tool = credentials.parent().unwrap().to_owned();
     let deny = format!("*{}", current_sid());
-    icacls(&tool, &["/deny", &format!("{deny}:(RD)")]);
+    // icacls finds a path by listing its parent, so the folder is denied
+    // while its parent can still be listed, and the parent is restored first.
     icacls(&credentials, &["/deny", &format!("{deny}:(F)")]);
+    icacls(&tool, &["/deny", &format!("{deny}:(RD)")]);
     let probe = std::fs::metadata(&credentials).map(|_| ());
     let mut guard = store.lock(&binding, WAIT).unwrap();
     let result = store.delete(&mut guard);
     drop(guard);
-    icacls(&credentials, &["/remove:d", &deny]);
     icacls(&tool, &["/remove:d", &deny]);
+    icacls(&credentials, &["/remove:d", &deny]);
 
     // The harness really hid the folder, or the check below proves nothing.
     assert_eq!(
