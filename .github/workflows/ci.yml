@@ -52,12 +52,15 @@ jobs:
   wsl:
     name: Test (real bridge from WSL)
     runs-on: windows-latest
+    # A hung WSL install otherwise holds the runner for GitHub's six hours.
+    timeout-minutes: 45
     defaults:
       run:
         shell: wsl-bash {0}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
+        timeout-minutes: 20
         with:
           distribution: Ubuntu-24.04
           additional-packages: build-essential curl ca-certificates make
