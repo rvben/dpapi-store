@@ -36,9 +36,15 @@ test:
 
 # The bridge's bootstrap in real PowerShell, launched as the bridge is.
 # BOOTSTRAP_TEST_POWERSHELL names the PowerShell (default: pwsh on PATH).
+# The bridge module builds on Unix only, and a filter that matches no test
+# passes, so the target fails unless the one test ran and passed.
 bootstrap-test:
-	BOOTSTRAP_TEST_POWERSHELL=$${BOOTSTRAP_TEST_POWERSHELL:-pwsh} cargo test --lib -- \
-		--ignored --exact bridge::tests::the_bootstrap_runs_a_framed_script_in_powershell
+	@out=$$(BOOTSTRAP_TEST_POWERSHELL=$${BOOTSTRAP_TEST_POWERSHELL:-pwsh} cargo test --lib -- \
+		--ignored --exact bridge::tests::the_bootstrap_runs_a_framed_script_in_powershell 2>&1); \
+	status=$$?; printf '%s\n' "$$out"; \
+	if [ $$status -ne 0 ]; then exit $$status; fi; \
+	printf '%s\n' "$$out" | grep -q '^test result: ok\. 1 passed' || { \
+		echo "bootstrap-test: the test did not run; it builds on Unix hosts only (run it in WSL)" >&2; exit 1; }
 
 # The bridge's C# compiled as Windows PowerShell 5.1 compiles it.
 bridge-check:
