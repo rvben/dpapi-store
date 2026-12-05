@@ -1,4 +1,4 @@
-.PHONY: check toolchain fmt fmt-check lint lint-windows test bridge-check bridge-test bootstrap-test ci-verdict wsl-rust test-real-wsl real-wsl clean
+.PHONY: check toolchain fmt fmt-check lint lint-windows test bridge-check bridge-test bootstrap-test ci-verdict release-tag-check publish-dry-run publish github-release wsl-rust test-real-wsl real-wsl clean
 
 WINDOWS_TARGET := x86_64-pc-windows-msvc
 BRIDGE_CHECK_DIR := target/bridge-check
@@ -75,6 +75,33 @@ ci-verdict:
 		test "$$r" = success || { echo "a check did not pass: $(RESULTS)"; exit 1; }; \
 	done
 	@echo "All checks passed: $(RESULTS)"
+
+# Release: TAG (vX.Y.Z) must name the version in Cargo.toml.
+release-tag-check:
+	@test -n "$(TAG)" || { echo "release-tag-check: TAG is not set" >&2; exit 1; }
+	@version=$$(sed -n 's/^version = "\(.*\)"$$/\1/p' Cargo.toml | head -1); \
+	test -n "$$version" || { echo "release-tag-check: no version in Cargo.toml" >&2; exit 1; }; \
+	test "$(TAG)" = "v$$version" || { echo "release-tag-check: $(TAG) is not v$$version" >&2; exit 1; }
+
+# Packages the crate and builds it from the tarball, as crates.io will.
+publish-dry-run:
+	cargo publish --locked --dry-run
+
+# Publishes to crates.io with CARGO_REGISTRY_TOKEN. A version crates.io
+# already has counts as published, so a re-run of the release converges.
+publish:
+	@test -n "$$CARGO_REGISTRY_TOKEN" || { echo "publish: CARGO_REGISTRY_TOKEN is empty" >&2; exit 1; }
+	@if out=$$(cargo publish --locked 2>&1); then printf '%s\n' "$$out"; else \
+		printf '%s\n' "$$out"; \
+		printf '%s\n' "$$out" | grep -q 'is already uploaded' || exit 1; \
+		echo "publish: crates.io already has this version"; \
+	fi
+
+# The GitHub release for TAG, unless it exists.
+github-release:
+	@test -n "$(TAG)" || { echo "github-release: TAG is not set" >&2; exit 1; }
+	@if gh release view "$(TAG)" >/dev/null 2>&1; then echo "github-release: $(TAG) exists"; \
+	else gh release create "$(TAG)" --verify-tag --title "$(TAG)" --generate-notes; fi
 
 # Inside a fresh WSL distro: installs rustup unless cargo is already there
 # (a failed download fails the target); rust-toolchain.toml then selects
