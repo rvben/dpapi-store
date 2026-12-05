@@ -194,6 +194,7 @@ native CI job does.
 | `make test`          | Unix: fake-bridge, lock, refresh and migration suites. Windows: native suite |
 | `make bridge-check`  | compiles the bridge's C# under C# 5 and .NET Framework 4.8 (needs `dotnet`)  |
 | `make bridge-test`   | runs the bridge's response writer and name rules on any host (needs `dotnet`) |
+| `make bootstrap-test` | runs the bridge's bootstrap in real PowerShell (needs `pwsh`, or `BOOTSTRAP_TEST_POWERSHELL`) |
 | `make test-real-wsl` | inside WSL: the store against the real bridge, PowerShell and DPAPI          |
 | `make real-wsl`      | x64 Windows with WSL 2: the full real-WSL check in two throwaway Alpine distros |
 

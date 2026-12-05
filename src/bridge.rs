@@ -28,12 +28,24 @@ use crate::{Timing, WarnSink};
 pub(crate) const SCRIPT: &str = include_str!("bridge.ps1");
 
 /// Reads a length-prefixed UTF-8 script from stdin and runs it with the
-/// stdin stream as its argument. It holds no secret.
+/// stdin stream as its argument. It holds no secret. The reader is a
+/// scriptblock called through its variable: a command name would be looked
+/// up, and aliases (`r` is Invoke-History) come before functions.
 const BOOTSTRAP: &str = "$ErrorActionPreference='Stop';\
 $i=[Console]::OpenStandardInput();\
-function R($n){$b=New-Object byte[] $n;$o=0;while($o -lt $n){$r=$i.Read($b,$o,$n-$o);if($r -le 0){exit 3};$o+=$r};,$b};\
-$n=[BitConverter]::ToInt32((R 4),0);if($n -le 0 -or $n -gt 1048576){exit 3};\
-$s=[Text.Encoding]::UTF8.GetString((R $n));& ([ScriptBlock]::Create($s)) $i";
+$rd={param($n)$b=New-Object byte[] $n;$o=0;while($o -lt $n){$r=$i.Read($b,$o,$n-$o);if($r -le 0){exit 3};$o+=$r};,$b};\
+$n=[BitConverter]::ToInt32((& $rd 4),0);if($n -le 0 -or $n -gt 1048576){exit 3};\
+$s=[Text.Encoding]::UTF8.GetString((& $rd $n));& ([ScriptBlock]::Create($s)) $i";
+
+/// PowerShell's arguments before the encoded bootstrap.
+const LAUNCH_ARGS: [&str; 6] = [
+    "-NoLogo",
+    "-NoProfile",
+    "-NonInteractive",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-EncodedCommand",
+];
 
 const STDERR_KEEP: usize = 2048;
 /// Most bridge output accepted: the handshake and one full response frame.
@@ -345,18 +357,11 @@ impl Bridge {
         let frame = wire::encode_request(distro, request);
         let commit = wire::encode_commit(request);
         let mut cmd = Command::new(&self.powershell.path);
-        cmd.args([
-            "-NoLogo",
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-EncodedCommand",
-        ])
-        .arg(encoded_bootstrap())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+        cmd.args(LAUNCH_ARGS)
+            .arg(encoded_bootstrap())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
         for (k, v) in &self.extra_env {
             cmd.env(k, v);
         }
@@ -1438,6 +1443,41 @@ mod tests {
                 .is_err()
         );
         assert!(marker.exists());
+    }
+
+    /// Runs the bootstrap in real PowerShell, launched as the bridge is, and
+    /// sends it a framed script. Ignored by default: `make bootstrap-test`
+    /// runs it with `BOOTSTRAP_TEST_POWERSHELL` naming the PowerShell to use.
+    #[test]
+    #[ignore = "needs PowerShell; run by make bootstrap-test"]
+    fn the_bootstrap_runs_a_framed_script_in_powershell() {
+        let powershell = std::env::var_os("BOOTSTRAP_TEST_POWERSHELL")
+            .expect("BOOTSTRAP_TEST_POWERSHELL names the PowerShell to run");
+        let run = |input: &[u8]| {
+            let mut child = Command::new(&powershell)
+                .args(LAUNCH_ARGS)
+                .arg(encoded_bootstrap())
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            child.stdin.take().unwrap().write_all(input).unwrap();
+            let out = child.wait_with_output().unwrap();
+            (
+                out.status.code(),
+                String::from_utf8_lossy(&out.stdout).into_owned(),
+                String::from_utf8_lossy(&out.stderr).into_owned(),
+            )
+        };
+        let script = "param($stream) [Console]::Out.Write('ran:' + $stream.CanRead)";
+        let mut framed = (script.len() as i32).to_le_bytes().to_vec();
+        framed.extend_from_slice(script.as_bytes());
+        let (code, stdout, stderr) = run(&framed);
+        assert_eq!((code, stdout.as_str()), (Some(0), "ran:True"), "{stderr}");
+        // Input that ends inside the frame stops the bootstrap with exit 3.
+        let (code, stdout, stderr) = run(&framed[..framed.len() - 1]);
+        assert_eq!((code, stdout.as_str()), (Some(3), ""), "{stderr}");
     }
 
     #[test]

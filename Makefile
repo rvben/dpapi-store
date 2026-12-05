@@ -1,4 +1,4 @@
-.PHONY: check toolchain fmt fmt-check lint lint-windows test bridge-check bridge-test ci-verdict wsl-rust test-real-wsl real-wsl clean
+.PHONY: check toolchain fmt fmt-check lint lint-windows test bridge-check bridge-test bootstrap-test ci-verdict wsl-rust test-real-wsl real-wsl clean
 
 WINDOWS_TARGET := x86_64-pc-windows-msvc
 BRIDGE_CHECK_DIR := target/bridge-check
@@ -33,6 +33,12 @@ lint-windows:
 # the native store suite with real DPAPI.
 test:
 	cargo test --all-features
+
+# The bridge's bootstrap in real PowerShell, launched as the bridge is.
+# BOOTSTRAP_TEST_POWERSHELL names the PowerShell (default: pwsh on PATH).
+bootstrap-test:
+	BOOTSTRAP_TEST_POWERSHELL=$${BOOTSTRAP_TEST_POWERSHELL:-pwsh} cargo test --lib -- \
+		--ignored --exact bridge::tests::the_bootstrap_runs_a_framed_script_in_powershell
 
 # The bridge's C# compiled as Windows PowerShell 5.1 compiles it.
 bridge-check:

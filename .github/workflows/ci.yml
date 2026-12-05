@@ -31,11 +31,11 @@ jobs:
       - run: make test
 
   bridge-check:
-    name: Bridge C# (PowerShell 5.1 rules and checks)
+    name: Bridge C# and bootstrap (PowerShell 5.1 rules and checks)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: make bridge-check bridge-test
+      - run: make bridge-check bridge-test bootstrap-test
 
   native:
     name: Test (native Windows DPAPI)
