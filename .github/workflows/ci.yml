@@ -67,10 +67,18 @@ jobs:
       - run: make wsl-rust
       - run: make test-real-wsl
 
+  msrv:
+    name: Minimum Rust version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: make msrv-toolchain
+      - run: make msrv
+
   all-checks-passed:
     name: All checks passed
     runs-on: ubuntu-latest
-    needs: [lint, test, bridge-check, native, wsl]
+    needs: [lint, test, msrv, bridge-check, native, wsl]
     if: always()
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

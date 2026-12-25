@@ -1,4 +1,4 @@
-.PHONY: check toolchain fmt fmt-check lint lint-windows test bridge-check bridge-test bootstrap-test ci-verdict release-tag-check publish-dry-run publish github-release wsl-rust test-real-wsl real-wsl clean
+.PHONY: check toolchain msrv-toolchain msrv fmt fmt-check lint lint-windows test bridge-check bridge-test bootstrap-test ci-verdict release-tag-check publish-dry-run publish github-release wsl-rust test-real-wsl real-wsl clean
 
 WINDOWS_TARGET := x86_64-pc-windows-msvc
 BRIDGE_CHECK_DIR := target/bridge-check
@@ -11,6 +11,15 @@ check: fmt-check lint lint-windows test bridge-check bridge-test
 # Installs the toolchain, components and targets rust-toolchain.toml pins.
 toolchain:
 	rustup toolchain install
+
+# The rust-version Cargo.toml declares, checked with that exact toolchain.
+MSRV := $(shell sed -n 's/^rust-version *= *"\(.*\)"/\1/p' Cargo.toml)
+
+msrv-toolchain:
+	rustup toolchain install $(MSRV) --profile minimal
+
+msrv:
+	cargo +$(MSRV) check --locked --all-features --all-targets
 
 fmt:
 	cargo fmt
